@@ -14,10 +14,8 @@ import org.springframework.core.ParameterNameDiscoverer;
 import org.springframework.expression.Expression;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.expression.spel.support.StandardEvaluationContext;
+import org.springframework.util.ClassUtils;
 import org.springframework.util.StringUtils;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.lang.reflect.Method;
 import java.time.Instant;
@@ -30,15 +28,25 @@ import java.time.Instant;
  * {@code ServletRequestAttributes}로부터 얻는다. 로깅이 부가 관심사인 만큼, 원본
  * 메서드가 예외를 던지면 결과 상태를 FAILURE로 남긴 뒤 예외를 그대로 다시 던져
  * 비즈니스 흐름에 영향을 주지 않는다.
+ *
+ * spring-web은 이 스타터의 선택적 의존성이라, 배치처럼 웹 요청 컨텍스트 자체가 없는
+ * 소비자 프로젝트라면 클래스패스에 없을 수 있다. {@code RequestContextHolder}에 대한 직접
+ * 참조를 {@link ServletClientIpResolver}로 격리해 spring-web이 없는 환경에서도
+ * {@code NoClassDefFoundError} 없이 clientIp를 null로 안전하게 폴백한다.
  */
 @Aspect
 public class EgovAccessLogAspect {
+
+    private static final String REQUEST_CONTEXT_HOLDER_CLASS =
+            "org.springframework.web.context.request.RequestContextHolder";
 
     private final EgovAccessLogStore store;
     private final EgovAccessLogActorResolver actorResolver;
     private final EgovAccessLogIntegrityChainer chainer = new EgovAccessLogIntegrityChainer();
     private final SpelExpressionParser spelParser = new SpelExpressionParser();
     private final ParameterNameDiscoverer parameterNameDiscoverer = new DefaultParameterNameDiscoverer();
+    private final boolean servletContextAvailable =
+            ClassUtils.isPresent(REQUEST_CONTEXT_HOLDER_CLASS, getClass().getClassLoader());
 
     public EgovAccessLogAspect(EgovAccessLogStore store, EgovAccessLogActorResolver actorResolver) {
         this.store = store;
@@ -101,10 +109,21 @@ public class EgovAccessLogAspect {
     }
 
     private String resolveClientIp() {
-        RequestAttributes requestAttributes = RequestContextHolder.getRequestAttributes();
-        if (requestAttributes instanceof ServletRequestAttributes servletRequestAttributes) {
-            return servletRequestAttributes.getRequest().getRemoteAddr();
+        if (!servletContextAvailable) {
+            return null;
         }
-        return null;
+        return ServletClientIpResolver.resolveClientIp();
+    }
+
+    private static final class ServletClientIpResolver {
+
+        static String resolveClientIp() {
+            org.springframework.web.context.request.RequestAttributes requestAttributes =
+                    org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+            if (requestAttributes instanceof org.springframework.web.context.request.ServletRequestAttributes servletRequestAttributes) {
+                return servletRequestAttributes.getRequest().getRemoteAddr();
+            }
+            return null;
+        }
     }
 }

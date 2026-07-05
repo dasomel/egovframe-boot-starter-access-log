@@ -7,10 +7,12 @@ import org.egovframe.boot.accesslog.aop.EgovDefaultAccessLogActorResolver;
 import org.egovframe.boot.accesslog.config.EgovAccessLogProperties;
 import org.egovframe.boot.accesslog.store.EgovAccessLogStore;
 import org.egovframe.boot.accesslog.store.EgovJdbcAccessLogStore;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 
@@ -24,8 +26,15 @@ import javax.sql.DataSource;
  * 등록한 경우 그쪽을 우선한다({@code @ConditionalOnMissingBean}). 액터 리졸버와 애스펙트는
  * {@code egovframe.accesslog.enabled} 프로퍼티로 한 번에 켜고 끌 수 있게 묶었다 —
  * 애스펙트가 꺼져 있으면 액터 리졸버도 쓰일 곳이 없기 때문이다.
+ *
+ * {@code @AutoConfigureAfter(DataSourceAutoConfiguration.class)}가 반드시 필요하다 — 이게
+ * 없으면 Spring Boot가 자동구성 클래스들을 처리하는 순서에 따라 이 클래스의
+ * {@code @ConditionalOnBean(DataSource.class)}가 아직 등록되지 않은 DataSource 빈을 보고
+ * 조건을 거짓으로 판단해버릴 수 있다(실제로 콘솔 데모에서 이 문제로 저장소 빈이
+ * 등록되지 않는 것을 확인했다).
  */
 @AutoConfiguration
+@AutoConfigureAfter(DataSourceAutoConfiguration.class)
 @EnableConfigurationProperties(EgovAccessLogProperties.class)
 public class EgovAccessLogAutoConfiguration {
 
